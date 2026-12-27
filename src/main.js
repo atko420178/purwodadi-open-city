@@ -1,4 +1,5 @@
 
+
 import * as THREE from 'three'
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js'
 
@@ -7,10 +8,7 @@ scene.background = new THREE.Color(0x9bb6c8)
 scene.fog = new THREE.Fog(0x9bb6c8, 500, 2500)
 
 const camera = new THREE.PerspectiveCamera(
-  60,
-  window.innerWidth / window.innerHeight,
-  0.1,
-  5000
+  60, window.innerWidth / window.innerHeight, 0.1, 5000
 )
 
 camera.position.set(180, 180, 180)
@@ -70,21 +68,16 @@ const roadMaterial = new THREE.MeshStandardMaterial({
   roughness: 0.95
 })
 
-const sidewalkMaterial = new THREE.MeshStandardMaterial({
-  color: 0x999999,
-  roughness: 1
-})
-
 const city = new THREE.Group()
 scene.add(city)
 
 // LOAD GEOJSON
 async function loadCity() {
   try {
-    const response = await fetch('/data/osm_ekstrak_json.geojson')
+    const response = await fetch('/data/osm_ekstrak.geojson')
 
     if (!response.ok) {
-      throw new Error('File GeoJSON tidak ditemukan: ' + response.status)
+      throw new Error('GeoJSON tidak ditemukan: ' + response.status)
     }
 
     const data = await response.json()
@@ -95,7 +88,6 @@ async function loadCity() {
 
     const features = data.features
 
-    // FIND MAP CENTER
     let minLon = Infinity
     let maxLon = -Infinity
     let minLat = Infinity
@@ -163,7 +155,6 @@ async function loadCity() {
       ])
 
       mesh.rotation.x = -Math.PI / 2
-      mesh.position.y = 0
       mesh.castShadow = true
       mesh.receiveShadow = true
 
@@ -192,7 +183,6 @@ async function loadCity() {
       for (let i = 0; i < points.length - 1; i++) {
         const a = points[i]
         const b = points[i + 1]
-
         const direction = new THREE.Vector3().subVectors(b, a)
         const length = direction.length()
 
@@ -224,10 +214,7 @@ async function loadCity() {
 
       if (!geometry) continue
 
-      if (
-        properties.building ||
-        properties['building:part']
-      ) {
+      if (properties.building || properties['building:part']) {
         if (geometry.type === 'Polygon') {
           createBuilding(geometry.coordinates[0], properties)
         }
@@ -252,7 +239,6 @@ async function loadCity() {
       }
     }
 
-    // CENTER CAMERA
     const totalWidth = (maxLon - minLon) * scaleX
     const totalDepth = (maxLat - minLat) * scaleZ
 
