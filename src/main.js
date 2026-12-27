@@ -98,6 +98,7 @@ async function loadCity() {
         typeof coords[0] === 'number' &&
         typeof coords[1] === 'number'
       ) {
+        typeof coords[1] === 'number'
         minLon = Math.min(minLon, coords[0])
         maxLon = Math.max(maxLon, coords[0])
         minLat = Math.min(minLat, coords[1])
