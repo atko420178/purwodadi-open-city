@@ -1,9 +1,7 @@
 import * as THREE from 'three'
 
 // Semua material dibuat satu kali dan dibagi pakai (shared) oleh seluruh geometri.
-// Tahap berikutnya (fasad/PBR bertekstur) cukup mengganti isi fungsi ini.
-
-const BUILDING_COLORS = [0xb9b2a5, 0xc8c0b1, 0xa69f94, 0xd0c9b9, 0x99958e]
+// Warna bangunan berasal dari vertex color, sehingga variasi warna tidak menambah material/draw call.
 
 export function createMaterials() {
   const ground = new THREE.MeshStandardMaterial({
@@ -22,9 +20,13 @@ export function createMaterials() {
     polygonOffsetUnits: -2
   })
 
-  const buildings = BUILDING_COLORS.map(
-    (color) => new THREE.MeshStandardMaterial({ color, roughness: 0.9 })
-  )
+  const building = {
+    wall: new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.92, metalness: 0 }),
+    tile: new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.72, metalness: 0 }),
+    concrete: new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.95, metalness: 0 }),
+    // metalness sedang: tanpa environment map, logam penuh akan tampak hampir hitam
+    metal: new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.5, metalness: 0.25 })
+  }
 
-  return { ground, road, buildings }
+  return { ground, road, building }
 }
