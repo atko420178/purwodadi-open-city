@@ -54,3 +54,111 @@ export function mergeIntoChunks(entries, { cellSize, name, castShadow = false, r
 
   return group
 }
+
+/**
+ * Penampung segitiga datar (flat shading) untuk satu mesh gabungan.
+ * Atribut: position, normal, uv, color (vertex color, ruang linear).
+ */
+export class MeshBuffer {
+  constructor() {
+    this.positions = []
+    this.normals = []
+    this.uvs = []
+    this.colors = []
+  }
+
+  /**
+   * @param tri   { p: [[x,y,z]x3], n: [nx,ny,nz] (arah hadap yang diinginkan), uv?: [[u,v]x3] }
+   * @param color THREE.Color (linear)
+   * @returns false bila segitiga degenerat (diabaikan)
+   */
+  addTriangle(tri, color) {
+    let [a, b, c] = tri.p
+    let uv = tri.uv || [[a[0], a[2]], [b[0], b[2]], [c[0], c[2]]]
+
+    const ux = b[0] - a[0], uy = b[1] - a[1], uz = b[2] - a[2]
+    const vx = c[0] - a[0], vy = c[1] - a[1], vz = c[2] - a[2]
+    let nx = uy * vz - uz * vy
+    let ny = uz * vx - ux * vz
+    let nz = ux * vy - uy * vx
+    const length = Math.hypot(nx, ny, nz)
+
+    if (length < 1e-9) return false
+
+    nx /= length; ny /= length; nz /= length
+
+    if (nx * tri.n[0] + ny * tri.n[1] + nz * tri.n[2] < 0) {
+      ;[b, c] = [c, b]
+      uv = [uv[0], uv[2], uv[1]]
+      nx = -nx; ny = -ny; nz = -nz
+    }
+
+    for (const [p, t] of [[a, uv[0]], [b, uv[1]], [c, uv[2]]]) {
+      this.positions.push(p[0], p[1], p[2])
+      this.normals.push(nx, ny, nz)
+      this.uvs.push(t[0], t[1])
+      this.colors.push(color.r, color.g, color.b)
+    }
+
+    return true
+  }
+
+  get triangleCount() {
+    return this.positions.length / 9
+  }
+
+  toGeometry() {
+    const geometry = new THREE.BufferGeometry()
+    geometry.setAttribute('position', new THREE.Float32BufferAttribute(this.positions, 3))
+    geometry.setAttribute('normal', new THREE.Float32BufferAttribute(this.normals, 3))
+    geometry.setAttribute('uv', new THREE.Float32BufferAttribute(this.uvs, 2))
+    geometry.setAttribute('color', new THREE.Float32BufferAttribute(this.colors, 3))
+    geometry.computeBoundingBox()
+    geometry.computeBoundingSphere()
+    return geometry
+  }
+}
+
+/**
+ * Membangun mesh gabungan langsung per (sel grid x material), tanpa membuat geometri per bangunan.
+ */
+export class ChunkedMeshBuilder {
+  constructor({ cellSize, name, castShadow = false, receiveShadow = true }) {
+    this.cellSize = cellSize
+    this.name = name
+    this.castShadow = castShadow
+    this.receiveShadow = receiveShadow
+    this.buckets = new Map()
+  }
+
+  buffer(x, z, material) {
+    const key = `${Math.floor(x / this.cellSize)}_${Math.floor(z / this.cellSize)}_${material.uuid}`
+    let bucket = this.buckets.get(key)
+
+    if (!bucket) {
+      bucket = { material, buffer: new MeshBuffer() }
+      this.buckets.set(key, bucket)
+    }
+
+    return bucket.buffer
+  }
+
+  build() {
+    const group = new THREE.Group()
+    group.name = this.name
+
+    for (const [key, { material, buffer }] of this.buckets) {
+      if (!buffer.positions.length) continue
+
+      const mesh = new THREE.Mesh(buffer.toGeometry(), material)
+      mesh.name = `${this.name}:${key}`
+      mesh.castShadow = this.castShadow
+      mesh.receiveShadow = this.receiveShadow
+      mesh.matrixAutoUpdate = false
+      mesh.updateMatrix()
+      group.add(mesh)
+    }
+
+    return group
+  }
+}

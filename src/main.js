@@ -30,8 +30,9 @@ async function loadCity(manager) {
 
   manager.city.add(createGround(geo.width, geo.depth, materials.ground))
 
-  const buildings = buildBuildings(features, geo.project, materials.buildings)
+  // Jalan dibangun lebih dulu: garis tengahnya dipakai untuk klasifikasi bangunan berdasarkan lokasi.
   const roads = buildRoads(features, geo.project, materials.road)
+  const buildings = buildBuildings(features, geo.project, materials, { roads: roads.centerlines })
 
   manager.city.add(buildings.group)
   manager.city.add(roads.group)
@@ -59,6 +60,7 @@ async function loadCity(manager) {
   console.log('Jalan:', roads.count)
   console.log('Ukuran kawasan:', geo.width, geo.depth)
   console.log('Mesh bangunan:', buildings.group.children.length, '| mesh jalan:', roads.group.children.length)
+  console.log('Statistik bangunan (estimasi):', buildings.stats)
 
   showInfo(`PURWODADI | ${buildings.count} bangunan | ${roads.count} jalan`)
 }
