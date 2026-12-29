@@ -123,13 +123,18 @@ export function analyzeRing(ring) {
   }
 }
 
-function pointSegmentDistance(px, pz, ax, az, bx, bz) {
+function closestOnSegment(px, pz, ax, az, bx, bz) {
   const dx = bx - ax
   const dz = bz - az
   const len2 = dx * dx + dz * dz
   let t = len2 > 0 ? ((px - ax) * dx + (pz - az) * dz) / len2 : 0
   t = Math.max(0, Math.min(1, t))
-  return Math.hypot(px - (ax + t * dx), pz - (az + t * dz))
+  return { x: ax + t * dx, z: az + t * dz }
+}
+
+function pointSegmentDistance(px, pz, ax, az, bx, bz) {
+  const c = closestOnSegment(px, pz, ax, az, bx, bz)
+  return Math.hypot(px - c.x, pz - c.z)
 }
 
 function segmentsIntersect(a, b, c, d) {
@@ -268,14 +273,84 @@ export class RoadIndex {
 
         for (const index of list) {
           const s = this.segments[index]
-          const dist = pointSegmentDistance(x, z, s.ax, s.az, s.bx, s.bz)
+          const c = closestOnSegment(x, z, s.ax, s.az, s.bx, s.bz)
+          const dist = Math.hypot(x - c.x, z - c.z)
           if (dist <= maxDistance && (!best || dist < best.dist)) {
-            best = { dist, highway: s.highway, width: s.width }
+            best = { dist, highway: s.highway, width: s.width, x: c.x, z: c.z }
           }
         }
       }
     }
 
     return best
+  }
+}
+
+export function pointInRing(x, z, ring) {
+  let inside = false
+  for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
+    const a = ring[i]
+    const b = ring[j]
+    if (a.z > z !== b.z > z && x < ((b.x - a.x) * (z - a.z)) / (b.z - a.z) + a.x) inside = !inside
+  }
+  return inside
+}
+
+function pointRingDistance(x, z, ring) {
+  let best = Infinity
+  for (let i = 0; i < ring.length; i++) {
+    const a = ring[i]
+    const b = ring[(i + 1) % ring.length]
+    best = Math.min(best, pointSegmentDistance(x, z, a.x, a.z, b.x, b.z))
+  }
+  return best
+}
+
+/**
+ * Pencarian tetangga: apakah sebuah titik berada di dalam / dekat bangunan LAIN.
+ * Dipakai agar detail fasad tidak menembus atau menempel pada bangunan sebelah.
+ */
+export class NeighborIndex {
+  constructor(rings, infos, cell = 30, pad = 1.5) {
+    this.rings = rings
+    this.infos = infos
+    this.cell = cell
+    this.grid = new Map()
+
+    infos.forEach((info, i) => {
+      const { minX, maxX, minZ, maxZ } = info.bbox
+      for (let gx = Math.floor((minX - pad) / cell); gx <= Math.floor((maxX + pad) / cell); gx++) {
+        for (let gz = Math.floor((minZ - pad) / cell); gz <= Math.floor((maxZ + pad) / cell); gz++) {
+          const key = `${gx}_${gz}`
+          const list = this.grid.get(key)
+          if (list) list.push(i)
+          else this.grid.set(key, [i])
+        }
+      }
+    })
+  }
+
+  candidates(x, z) {
+    return this.grid.get(`${Math.floor(x / this.cell)}_${Math.floor(z / this.cell)}`) || []
+  }
+
+  insideOther(x, z, self) {
+    for (const i of this.candidates(x, z)) {
+      if (i === self) continue
+      const b = this.infos[i].bbox
+      if (x < b.minX || x > b.maxX || z < b.minZ || z > b.maxZ) continue
+      if (pointInRing(x, z, this.rings[i])) return true
+    }
+    return false
+  }
+
+  nearOther(x, z, self, limit) {
+    for (const i of this.candidates(x, z)) {
+      if (i === self) continue
+      const b = this.infos[i].bbox
+      if (x < b.minX - limit || x > b.maxX + limit || z < b.minZ - limit || z > b.maxZ + limit) continue
+      if (pointRingDistance(x, z, this.rings[i]) < limit) return true
+    }
+    return false
   }
 }

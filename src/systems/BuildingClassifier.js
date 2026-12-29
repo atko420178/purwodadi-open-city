@@ -1,5 +1,3 @@
-import * as THREE from 'three'
-
 /**
  * Klasifikasi bangunan.
  * 1) Bila tag OSM mengenali jenis bangunan -> source: 'tag'.
@@ -7,17 +5,12 @@ import * as THREE from 'three'
  *    -> source: 'estimasi'. Ini BUKAN identitas bangunan, hanya kit gaya visual yang masuk akal.
  */
 
-// ---- Kit gaya per kategori (nilai estimasi gaya umum kota kecil di Jawa) ----------------------
-const PALETTES = {
-  residential: [0xd9d0bf, 0xe8e2d4, 0xc9c2b2, 0xd6c7a1, 0xbfc8bd, 0xcfb9a5, 0xa9a49a, 0xb9b2a5, 0xc8c0b1],
-  shophouse: [0xe6e0d2, 0xd8cdb4, 0xbdb5a6, 0xc5b49a, 0xe9d9c2, 0xd0d0c8],
-  commercial: [0xcfcfc9, 0xbab6ac, 0xdad3c4, 0x9f9c94, 0xc8c2b4],
-  large: [0xb8b5ad, 0xa5a39d, 0xcbc7bb, 0xaeb0ab],
-  religious: [0xe9e4d6, 0xd9d3c3, 0xcfd8cf]
-}
-
+// ---- Kit gaya per kategori (nilai estimasi; palet warna ada di LocalStyle.js) -----------------
+// style: 'house' (pintu + jendela), 'storefront' (pintu lipat/kaca + kanopi + papan nama), 'large' (massa besar)
 const RESIDENTIAL = {
   palette: 'residential',
+  style: 'house',
+  hipShare: 0.45,
   levels: [[1, 0.6], [2, 0.35], [3, 0.05]],
   ground: 3.3,
   upper: 3.0,
@@ -31,6 +24,8 @@ const RESIDENTIAL = {
 
 const SHOPHOUSE = {
   palette: 'shophouse',
+  style: 'storefront',
+  hipShare: 0.2,
   levels: [[1, 0.1], [2, 0.5], [3, 0.4]],
   ground: 3.9,
   upper: 3.3,
@@ -44,6 +39,8 @@ const SHOPHOUSE = {
 
 const COMMERCIAL = {
   palette: 'commercial',
+  style: 'storefront',
+  hipShare: 0.2,
   levels: [[1, 0.2], [2, 0.45], [3, 0.35]],
   ground: 3.9,
   upper: 3.4,
@@ -57,6 +54,8 @@ const COMMERCIAL = {
 
 const LARGE = {
   palette: 'large',
+  style: 'large',
+  hipShare: 0.1,
   single: [6, 10],
   roof: 'gable',
   gableChance: 0.7,
@@ -73,21 +72,11 @@ export const STYLE_KITS = {
   retail: SHOPHOUSE,
   commercial: COMMERCIAL,
   office: { ...COMMERCIAL, levels: [[2, 0.4], [3, 0.4], [4, 0.2]] },
-  public: { ...COMMERCIAL, levels: [[1, 0.3], [2, 0.5], [3, 0.2]], roof: 'gable', gableChance: 0.5 },
-  education: { ...COMMERCIAL, levels: [[1, 0.4], [2, 0.5], [3, 0.1]], roof: 'gable', gableChance: 0.5 },
-  religious: { palette: 'religious', single: [6, 9], roof: 'gable', gableChance: 0.8, pitch: 25, maxRise: 4, flatMaterial: 'concrete', parapet: 0.3 },
+  public: { ...COMMERCIAL, style: 'house', levels: [[1, 0.3], [2, 0.5], [3, 0.2]], roof: 'gable', gableChance: 0.5, hipShare: 0.6, pitch: 28, maxRise: 3.5 },
+  education: { ...COMMERCIAL, style: 'house', levels: [[1, 0.4], [2, 0.5], [3, 0.1]], roof: 'gable', gableChance: 0.5, hipShare: 0.6, pitch: 28, maxRise: 3.5 },
+  religious: { palette: 'religious', style: 'house', hipShare: 0.5, single: [6, 9], roof: 'gable', gableChance: 0.8, pitch: 25, maxRise: 4, flatMaterial: 'concrete', parapet: 0.3 },
   industrial: LARGE,
   large: LARGE
-}
-
-const colorCache = new Map()
-
-/** Warna palet (ruang linear, siap untuk vertex color). */
-export function paletteColors(name) {
-  if (!colorCache.has(name)) {
-    colorCache.set(name, PALETTES[name].map((hex) => new THREE.Color(hex)))
-  }
-  return colorCache.get(name)
 }
 
 // ---- Pemetaan tag OSM -----------------------------------------------------------------------

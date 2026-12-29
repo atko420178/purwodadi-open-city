@@ -5,6 +5,8 @@ import { buildBuildings } from './systems/BuildingGenerator.js'
 import { buildRoads } from './systems/RoadGenerator.js'
 import { createGround } from './systems/EnvironmentGenerator.js'
 import { showInfo, showError, createDebugPanel } from './systems/Hud.js'
+import { createDistanceCuller } from './systems/GeometryMerge.js'
+import { loadOverrides } from './systems/BuildingOverrides.js'
 
 async function loadFeatures() {
   const response = await fetch(`${import.meta.env.BASE_URL}data/osm_extract.geojson`)
@@ -32,10 +34,23 @@ async function loadCity(manager) {
 
   // Jalan dibangun lebih dulu: garis tengahnya dipakai untuk klasifikasi bangunan berdasarkan lokasi.
   const roads = buildRoads(features, geo.project, materials.road)
-  const buildings = buildBuildings(features, geo.project, materials, { roads: roads.centerlines })
+  const overrides = await loadOverrides()
+  const buildings = buildBuildings(features, geo.project, materials, {
+    roads: roads.centerlines,
+    rich: manager.quality.richDetails,
+    overrides
+  })
 
   manager.city.add(buildings.group)
+  manager.city.add(buildings.detailGroup)
   manager.city.add(roads.group)
+
+  // Detail fasad kecil hanya digambar bila kamera cukup dekat.
+  const detailCuller = createDistanceCuller(buildings.detailGroup, manager.quality.detailDistance)
+  manager.detailStats = { visible: 0, total: detailCuller.total }
+  manager.onFrame(() => {
+    manager.detailStats.visible = detailCuller.update(manager.camera.position)
+  })
 
   // Bingkai kamera mengikuti sebaran bangunan (jalan membentang lebih luas dari bangunan).
   const { minX, maxX, minZ, maxZ } = buildings.extent
@@ -59,7 +74,11 @@ async function loadCity(manager) {
   console.log('Bangunan:', buildings.count)
   console.log('Jalan:', roads.count)
   console.log('Ukuran kawasan:', geo.width, geo.depth)
-  console.log('Mesh bangunan:', buildings.group.children.length, '| mesh jalan:', roads.group.children.length)
+  console.log(
+    'Mesh bangunan:', buildings.group.children.length,
+    '| mesh detail:', buildings.detailGroup.children.length,
+    '| mesh jalan:', roads.group.children.length
+  )
   console.log('Statistik bangunan (estimasi):', buildings.stats)
 
   showInfo(`PURWODADI | ${buildings.count} bangunan | ${roads.count} jalan`)
@@ -68,7 +87,13 @@ async function loadCity(manager) {
 const manager = createSceneManager()
 
 if (new URLSearchParams(window.location.search).has('debug')) {
-  manager.onFrame(createDebugPanel(manager.renderer, manager.qualityName))
+  manager.detailStats = { visible: 0, total: 0 }
+  manager.onFrame(
+    createDebugPanel(manager.renderer, manager.qualityName, () => [
+      `mesh detail: ${manager.detailStats.visible}/${manager.detailStats.total}`
+    ])
+  )
+  window.purwodadi = manager // akses konsol untuk pengujian (kamera, data kota)
 }
 
 manager.start()

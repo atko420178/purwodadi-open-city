@@ -1,0 +1,4 @@
+{
+  "_petunjuk": "Isi 'overrides' dengan koreksi per bangunan. Pilih bangunan lewat \"id\" OSM (mis. \"way/123456\") ATAU koordinat \"lat\" dan \"lon\" (bangunan yang footprint-nya memuat titik itu; salin dari Google Maps). Kolom opsional: category (residential, shophouse, retail, commercial, office, public, education, religious, industrial, large), levels, height (meter, sampai tepi atap), roof (gable, hip, flat), wallColor, roofColor, shutterColor (hex, mis. \"#d9d0bf\"). Contoh: { \"lat\": -7.0975, \"lon\": 110.9132, \"category\": \"shophouse\", \"levels\": 2, \"roof\": \"flat\", \"shutterColor\": \"#b3262e\" }",
+  "overrides": []
+}

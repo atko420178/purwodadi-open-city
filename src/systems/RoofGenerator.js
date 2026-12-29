@@ -5,6 +5,8 @@ import * as THREE from 'three'
  * - Pelana (gable): bidang atap dibelah garis bubungan sepanjang sumbu panjang persegi panjang footprint.
  *   Hanya dipakai untuk footprint yang hampir persegi panjang dan cembung. Titik potong bubungan disisipkan
  *   ke cincin footprint, sehingga dinding ujung (gable end) menyatu dengan atap.
+ * - Limas (hip): empat bidang miring ke bubungan pendek; alas atap rata (tinggi dinding seragam).
+ *   Dibangun dari sisi-sisi footprint ke bubungan, dan diperiksa: luas proyeksi harus sama dengan footprint.
  * - Datar: penutup atas + parapet rendah di sekeliling.
  *
  * Titik berformat [x, y, z]. Segitiga: { p: [a, b, c], n: [nx, ny, nz] } (n = arah hadap yang diinginkan).
@@ -65,7 +67,7 @@ function signedArea(ring) {
   return sum / 2
 }
 
-function planGable({ ring, metrics, kit, height }) {
+function planGable({ ring, metrics, kit, height, pitchedMaterial }) {
   const { nx, nz, minN, maxN, short } = metrics.rect
   const mid = (minN + maxN) / 2
   const ext = (maxN - minN) / 2
@@ -120,7 +122,68 @@ function planGable({ ring, metrics, kit, height }) {
     topHeights: ring2.map((v) => v.y),
     roofTris,
     parapetTris: [],
-    roofMaterial: kit.metalRoof ? 'metal' : 'tile'
+    roofMaterial: pitchedMaterial
+  }
+}
+
+function triArea2D(p) {
+  return Math.abs((p[1][0] - p[0][0]) * (p[2][2] - p[0][2]) - (p[2][0] - p[0][0]) * (p[1][2] - p[0][2])) / 2
+}
+
+function planHip({ ring, metrics, kit, height, pitchedMaterial }) {
+  const { ux, uz, nx, nz, minU, maxU, minN, maxN } = metrics.rect
+  const cU = (minU + maxU) / 2
+  const cN = (minN + maxN) / 2
+  const l = (maxU - minU) / 2
+  const w = (maxN - minN) / 2
+  const rise = Math.min(w * Math.tan((kit.pitch * Math.PI) / 180), kit.maxRise)
+
+  if (rise < MIN_GABLE_RISE) return null
+
+  const eave = height.kind === 'total' ? Math.max(3, height.value - rise) : height.value
+  const top = eave + rise
+  const ridgeHalf = Math.max(0, l - w)
+  const uOf = (x, z) => x * ux + z * uz - cU
+  const nOf = (x, z) => x * nx + z * nz - cN
+  const ridgeAt = (u) => {
+    const clamped = Math.max(-ridgeHalf, Math.min(ridgeHalf, u))
+    return [ux * (cU + clamped) + nx * cN, top, uz * (cU + clamped) + nz * cN]
+  }
+
+  const roofTris = []
+
+  for (let i = 0; i < ring.length; i++) {
+    const a = ring[i]
+    const b = ring[(i + 1) % ring.length]
+    const um = uOf((a.x + b.x) / 2, (a.z + b.z) / 2)
+    const nm = nOf((a.x + b.x) / 2, (a.z + b.z) / 2)
+    const pa = [a.x, eave, a.z]
+    const pb = [b.x, eave, b.z]
+
+    if (w - Math.abs(nm) <= l - Math.abs(um)) {
+      // bidang panjang: dari sisi footprint ke garis bubungan
+      const qa = ridgeAt(uOf(a.x, a.z))
+      const qb = ridgeAt(uOf(b.x, b.z))
+      roofTris.push({ p: [pa, pb, qb], n: UP }, { p: [pa, qb, qa], n: UP })
+    } else {
+      // bidang ujung (segitiga ke ujung bubungan)
+      roofTris.push({ p: [pa, pb, ridgeAt(Math.sign(um) * (ridgeHalf + 1e-6))], n: UP })
+    }
+  }
+
+  // validasi: luas proyeksi atap harus sama dengan luas footprint (tanpa celah / tumpang tindih)
+  const covered = roofTris.reduce((sum, t) => sum + triArea2D(t.p), 0)
+  if (Math.abs(covered - metrics.area) / metrics.area > 0.03) return null
+
+  return {
+    type: 'hip',
+    eave,
+    rise,
+    ring,
+    topHeights: ring.map(() => eave),
+    roofTris,
+    parapetTris: [],
+    roofMaterial: pitchedMaterial
   }
 }
 
@@ -178,18 +241,36 @@ function gableEligible(metrics, ring, holes, kit) {
   return true
 }
 
-/**
- * @param ring    cincin luar (area > 0), tanpa titik penutup
- * @param holes   cincin lubang (area < 0)
- * @param metrics hasil analyzeRing(ring)
- * @param kit     kit gaya dari BuildingClassifier
- * @param height  hasil resolveHeight
- */
-export function planRoof({ ring, holes, metrics, kit, height, rng }) {
-  const wantsGable = rng() < kit.gableChance
+function hipEligible(metrics, ring, holes, kit) {
+  return gableEligible(metrics, ring, holes, kit) && metrics.rectangularity >= 0.93 && metrics.convexity >= 0.98
+}
 
-  if (wantsGable && gableEligible(metrics, ring, holes, kit)) {
-    const gable = planGable({ ring, metrics, kit, height })
+/**
+ * @param ring            cincin luar (area > 0), tanpa titik penutup
+ * @param holes           cincin lubang (area < 0)
+ * @param metrics         hasil analyzeRing(ring)
+ * @param kit             kit gaya dari BuildingClassifier
+ * @param height          hasil resolveHeight
+ * @param pitchedMaterial material atap miring terpilih ('tile' | 'metal')
+ * @param prefer          opsional: 'gable' | 'hip' | 'flat' (misalnya dari override)
+ */
+export function planRoof({ ring, holes, metrics, kit, height, rng, pitchedMaterial = 'tile', prefer = null }) {
+  // dua angka acak selalu diambil agar urutan acak per bangunan tetap stabil
+  const pitchedRoll = rng()
+  const shapeRoll = rng()
+
+  let want = 'flat'
+  if (prefer) want = prefer
+  else if (pitchedRoll < kit.gableChance) want = shapeRoll < (kit.hipShare ?? 0.4) ? 'hip' : 'gable'
+
+  if (want === 'hip' && hipEligible(metrics, ring, holes, kit)) {
+    const hip = planHip({ ring, metrics, kit, height, pitchedMaterial })
+    if (hip) return hip
+    want = 'gable'
+  }
+
+  if ((want === 'gable' || want === 'hip') && gableEligible(metrics, ring, holes, kit)) {
+    const gable = planGable({ ring, metrics, kit, height, pitchedMaterial })
     if (gable) return gable
   }
 
