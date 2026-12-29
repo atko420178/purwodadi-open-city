@@ -7,13 +7,17 @@ export const QUALITY_PRESETS = {
     antialias: false,
     maxPixelRatio: 1,
     shadowMapSize: 1024,
-    shadowType: THREE.PCFShadowMap
+    shadowType: THREE.PCFShadowMap,
+    detailDistance: 250, // detail fasad hanya digambar dalam jarak ini dari kamera (m)
+    richDetails: false // tanpa balkon, lis, jendela sisi, kisi/palang kecil
   },
   medium: {
     antialias: true,
     maxPixelRatio: 1.5,
     shadowMapSize: 2048,
-    shadowType: THREE.PCFSoftShadowMap
+    shadowType: THREE.PCFSoftShadowMap,
+    detailDistance: 450,
+    richDetails: true
   }
 }
 
@@ -98,6 +102,7 @@ export function createSceneManager() {
     controls,
     city,
     qualityName,
+    quality,
 
     onFrame(callback) {
       frameCallbacks.push(callback)

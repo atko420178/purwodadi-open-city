@@ -38,7 +38,7 @@ export function showError(message) {
  * Panel debug (aktif dengan ?debug di URL): FPS, draw call, segitiga, geometri, tekstur.
  * Berguna untuk mengukur performa di perangkat sebenarnya.
  */
-export function createDebugPanel(renderer, qualityName) {
+export function createDebugPanel(renderer, qualityName, extraLines = () => []) {
   const panel = document.createElement('div')
   panel.style.cssText = `
     position:fixed;
@@ -72,7 +72,8 @@ export function createDebugPanel(renderer, qualityName) {
       `draw calls : ${render.calls}\n` +
       `segitiga   : ${render.triangles}\n` +
       `geometri   : ${memory.geometries}\n` +
-      `tekstur    : ${memory.textures}`
+      `tekstur    : ${memory.textures}` +
+      extraLines().map((line) => `\n${line}`).join('')
 
     frames = 0
     last = now

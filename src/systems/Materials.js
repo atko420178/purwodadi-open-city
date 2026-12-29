@@ -25,7 +25,24 @@ export function createMaterials() {
     tile: new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.72, metalness: 0 }),
     concrete: new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.95, metalness: 0 }),
     // metalness sedang: tanpa environment map, logam penuh akan tampak hampir hitam
-    metal: new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.5, metalness: 0.25 })
+    metal: new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.5, metalness: 0.25 }),
+    // Detail fasad (opak, tanpa blending agar murah): offset kecil mencegah z-fighting dengan dinding.
+    glass: new THREE.MeshStandardMaterial({
+      vertexColors: true,
+      roughness: 0.15,
+      metalness: 0.1,
+      polygonOffset: true,
+      polygonOffsetFactor: -1,
+      polygonOffsetUnits: -1
+    }),
+    detail: new THREE.MeshStandardMaterial({
+      vertexColors: true,
+      roughness: 0.65,
+      metalness: 0.15,
+      polygonOffset: true,
+      polygonOffsetFactor: -1,
+      polygonOffsetUnits: -1
+    })
   }
 
   return { ground, road, building }

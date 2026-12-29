@@ -162,3 +162,29 @@ export class ChunkedMeshBuilder {
     return group
   }
 }
+
+/**
+ * Menyembunyikan mesh detail yang jauh dari kamera (detail kecil tidak terlihat dari jarak itu).
+ * Mesh statis: pusat/jari-jari diambil dari bounding sphere (koordinat dunia).
+ * @returns { update(cameraPosition): jumlah mesh terlihat }
+ */
+export function createDistanceCuller(group, maxDistance) {
+  const spheres = group.children.map((mesh) => mesh.geometry.boundingSphere)
+
+  return {
+    total: group.children.length,
+    update(camera) {
+      let visible = 0
+
+      group.children.forEach((mesh, i) => {
+        const { center, radius } = spheres[i]
+        const distance = Math.hypot(camera.x - center.x, camera.y - center.y, camera.z - center.z) - radius
+        const show = distance < maxDistance
+        if (mesh.visible !== show) mesh.visible = show
+        if (show) visible++
+      })
+
+      return visible
+    }
+  }
+}
